@@ -657,6 +657,9 @@ function fmtMoney(v){
 if(v === null || v === undefined || isNaN(v)) return "—";
 return v.toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
 }
+function esc(s){
+return String(s===null||s===undefined?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
 function showToast(msg){
 const t = document.getElementById('toast');
 t.textContent = msg;
@@ -1173,7 +1176,7 @@ link.click();
 document.body.removeChild(link);
 const confirmou = confirm('O download do recibo foi feito. Anexe à mensagem. Confirma?');
 if(confirmou){
-const mensagem = `Olá, ${dest.nome || ''}! Segue confirmação do pagamento do Apto ${apto}, referente a ${formatCompetencia(comp)}. O recibo em PDF acabou de ser baixado — por favor, anexe o arquivo aqui na conversa. Atenciosamente, ${STATE.config.nomeCondominio}.`;
+const mensagem = `Olá, ${esc(dest.nome || '')}! Segue confirmação do pagamento do Apto ${apto}, referente a ${formatCompetencia(comp)}. O recibo em PDF acabou de ser baixado — por favor, anexe o arquivo aqui na conversa. Atenciosamente, ${esc(STATE.config.nomeCondominio)}.`;
 abrirWhatsApp(dest.telefone, mensagem);
 await logAction(`Baixou o recibo (Apto ${apto}, ${tipo}) para enviar por WhatsApp`);
 }
@@ -1203,7 +1206,7 @@ if(ativos.length === 1){
 const r = ativos[0];
 return `parcela ${numeroParcelaAtual(r, comp)}/${r.numParcelas}`;
 }
-return ativos.map(r=> `${r.descricao}: ${numeroParcelaAtual(r,comp)}/${r.numParcelas}`).join('; ');
+return ativos.map(r=> `${esc(r.descricao)}: ${numeroParcelaAtual(r,comp)}/${r.numParcelas}`).join('; ');
 }
 function detalhesRateiosAtivos(comp){
 const ativos = rateiosAtivosNaCompetencia(comp);
@@ -1299,7 +1302,7 @@ const listaIsentos = [];
 for(let i=1;i<=STATE.config.numApartamentos;i++){
 const u = STATE.unidades[i];
 if(u && u.isentoTaxa){
-listaIsentos.push(`Apto ${String(i).padStart(2,'0')} isento de taxa condominial${u.isentoMotivo ? '. Motivo: '+u.isentoMotivo : ''}`);
+listaIsentos.push(`Apto ${String(i).padStart(2,'0')} isento de taxa condominial${u.isentoMotivo ? '. Motivo: '+esc(u.isentoMotivo) : ''}`);
 }
 }
 isentosLista.innerHTML = listaIsentos.length
@@ -1332,10 +1335,10 @@ return;
 }
 const fmt = ts => new Date(ts).toLocaleString('pt-BR');
 recentEl.innerHTML = STATE.log.slice(0,6).map(l=>
-`<div class="log-row"><span class="ts">${fmt(l.ts)}</span><span>${l.usuario} — ${l.acao}</span></div>`
+`<div class="log-row"><span class="ts">${fmt(l.ts)}</span><span>${esc(l.usuario)} — ${esc(l.acao)}</span></div>`
 ).join('');
 fullEl.innerHTML = STATE.log.map(l=>
-`<div class="log-row"><span class="ts">${fmt(l.ts)}</span><span>${l.usuario} — ${l.acao}</span></div>`
+`<div class="log-row"><span class="ts">${fmt(l.ts)}</span><span>${esc(l.usuario)} — ${esc(l.acao)}</span></div>`
 ).join('');
 }
 /* ---------------- RENDER: UNIDADES ---------------- */
@@ -1367,7 +1370,7 @@ statusClass='pendente'; statusText='🔴 Pendente';
 }
 const card = document.createElement('div');
 card.className = 'unit-card '+statusClass;
-card.innerHTML = `<div class="apto-num">Apto ${i}${u.isentoTaxa?' <span style="color:var(--gold);font-size:14px;" title="Isento">★</span>':''}</div><div class="morador-nome">${morador || 'Não cadastrado'}</div><div style="margin-top:4px;">${tagsUnidadeHtml(u)}</div><div class="status-tag">${statusText}</div>`;
+card.innerHTML = `<div class="apto-num">Apto ${i}${u.isentoTaxa?' <span style="color:var(--gold);font-size:14px;" title="Isento">★</span>':''}</div><div class="morador-nome">${esc(morador || 'Não cadastrado')}</div><div style="margin-top:4px;">${tagsUnidadeHtml(u)}</div><div class="status-tag">${statusText}</div>`;
 card.addEventListener('click', ()=> openUnidadeModal(i));
 grid.appendChild(card);
 }
@@ -1546,7 +1549,7 @@ else if(pago) statusBadge = '<span class="badge ok">Pago</span>';
 else if(parcial) statusBadge = `<span class="badge no" style="background:var(--gold-soft);color:#7A5F22;">Parcial (${fmtMoney(pagamento.valorPago)})</span>`;
 else statusBadge = '<span class="badge no">Pendente</span>';
 tr.innerHTML = `<td>${i}</td>
-<td>${tagHtmlRow} ${quemPaga}<div style="font-size:11px;color:var(--ink-faint);">${rotulo}</div></td>
+<td>${tagHtmlRow} ${esc(quemPaga)}<div style="font-size:11px;color:var(--ink-faint);">${rotulo}</div></td>
 <td style="text-align:center;"><strong>${fmtMoney(l.valorEsperado)}</strong></td>
 <td style="text-align:center;">${statusBadge}</td>
 <td>${(isReadOnly() || isentoRow) ? '' : `<button class="btn" data-apto="${i}" data-tipo="${l.tipo}">${(pago||parcial)?'Editar':'Registrar'}</button>`}</td>
@@ -1693,14 +1696,14 @@ document.getElementById('pg-valor-rateio').value = (pagamento.valorRateio !== un
 atualizarTotalPagamento();
 const ativos = rateiosAtivosNaCompetencia(comp);
 let infoRateio = (tipo === 'taxa') ? '' : (ativos.length
-? ativos.map(r=>`${r.descricao}: parcela ${numeroParcelaAtual(r,comp)}/${r.numParcelas}`).join(' · ')
+? ativos.map(r=>`${esc(r.descricao)}: parcela ${numeroParcelaAtual(r,comp)}/${r.numParcelas}`).join(' · ')
 : 'Nenhum rateio de reforma ativo nesta competência.');
 if(u.isentoTaxa && tipo !== 'fundorateio'){
-infoRateio += `<br><span style="color:var(--gold);">★ Este apartamento é isento da taxa condominial${u.isentoMotivo ? ' — '+u.isentoMotivo : ''}.</span>`;
+infoRateio += `<br><span style="color:var(--gold);">★ Este apartamento é isento da taxa condominial${u.isentoMotivo ? ' — '+esc(u.isentoMotivo) : ''}.</span>`;
 }
 document.getElementById('pg-rateio-info').innerHTML = infoRateio;
 document.getElementById('pg-destinatario-info').innerHTML = dest.email
-? `Recibo será enviado para: <b>${dest.nome||'—'}</b> (${dest.email})${tipo==='fundorateio' && dest.nomeProprietario && dest.nome!==dest.nomeProprietario ? ' — em nome de '+dest.nomeProprietario : ''}`
+? `Recibo será enviado para: <b>${esc(dest.nome||'—')}</b> (${esc(dest.email)})${tipo==='fundorateio' && dest.nomeProprietario && dest.nome!==dest.nomeProprietario ? ' — em nome de '+esc(dest.nomeProprietario) : ''}`
 : `<span style="color:var(--alert);">Sem e-mail cadastrado para o destinatário deste recibo.</span>`;
 document.getElementById('pg-data').value = pagamento.dataPagamento || new Date().toISOString().slice(0,10);
 document.getElementById('pg-forma').value = pagamento.forma || 'PIX';
@@ -1715,7 +1718,7 @@ btnConfirmarEtapa2.style.display = 'none';
 const reciboArea = document.getElementById('pg-recibo-area');
 if(pagamento.pago && !isReadOnly()){
 reciboArea.innerHTML = dest.email
-? `<div class="login-hint" style="text-align:left;">Recibo já foi enviado automaticamente para ${dest.email}.</div>`
+? `<div class="login-hint" style="text-align:left;">Recibo já foi enviado automaticamente para ${esc(dest.email)}.</div>`
 : '';
 } else if(pagamento && pagamento.valorPago && !pagamento.pago && !isReadOnly()){
 const faltantes = detalheFaltantePagamento(pagamento, taxaSugerida, fundoSugerido, rateioSugerido, tipo);
@@ -1949,7 +1952,7 @@ document.getElementById('btn-whatsapp-recibo-sim').addEventListener('click', ()=
 closeModal('modal-whatsapp-recibo');
 const ctx = STATE.reciboPendente;
 if(!ctx) return;
-const mensagem = `Olá, ${ctx.dest.nome || ''}! Segue confirmação do pagamento do Apto ${ctx.apto}, referente a ${ctx.paramsPDF.referencia}. Atenciosamente, ${STATE.config.nomeCondominio}.`;
+const mensagem = `Olá, ${esc(ctx.dest.nome || '')}! Segue confirmação do pagamento do Apto ${ctx.apto}, referente a ${ctx.paramsPDF.referencia}. Atenciosamente, ${esc(STATE.config.nomeCondominio)}.`;
 abrirWhatsApp(ctx.dest.telefone, mensagem);
 logAction(`Enviou recibo por WhatsApp ao Apto ${ctx.apto} (${ctx.tipo})`);
 STATE.reciboPendente = null;
@@ -1961,7 +1964,7 @@ function popularOpcoesDespesa(descricaoAtual){
 const tipo = document.getElementById('desp-tipo').value;
 const opcoes = tipo === 'fixa' ? DESPESAS_FIXAS_OPCOES : DESPESAS_VARIAVEIS_OPCOES;
 const sel = document.getElementById('desp-descricao-select');
-sel.innerHTML = opcoes.map(o=>`<option value="${o}">${o}</option>`).join('') + '<option value="__outro__">Outro (especificar)</option>';
+sel.innerHTML = opcoes.map(o=>`<option value="${esc(o)}">${esc(o)}</option>`).join('') + '<option value="__outro__">Outro (especificar)</option>';
 if(descricaoAtual && opcoes.includes(descricaoAtual)){
 sel.value = descricaoAtual;
 document.getElementById('desp-descricao-outro-wrap').style.display = 'none';
@@ -1989,7 +1992,7 @@ const fmtData = d => d ? new Date(d+'T00:00:00').toLocaleDateString('pt-BR') : '
 const fill = (list, tbodySel) => {
 const tbody = document.querySelector(tbodySel);
 tbody.innerHTML = list.length ? list.map(d=>
-`<tr><td>${d.descricao}${d.observacao ? `<div style="font-size:11px;color:var(--ink-faint);">${d.observacao}</div>` : ''}</td><td>${d.forma||'—'}</td><td>${fmtData(d.vencimento)}</td><td>${fmtData(d.dataPagamento)}</td><td class="num">${fmtMoney(d.valor)}</td><td>${isReadOnly() ? '' : `<button class="btn" data-editar-despesa="${d.id}">Editar</button> <button class="btn" data-excluir-despesa="${d.id}">Excluir</button> <button class="btn danger" data-excluir-despesa-confirma="${d.id}" style="display:none;">Confirmar exclusão?</button>`}</td></tr>`
+`<tr><td>${esc(d.descricao)}${d.observacao ? `<div style="font-size:11px;color:var(--ink-faint);">${esc(d.observacao)}</div>` : ''}</td><td>${esc(d.forma||'—')}</td><td>${fmtData(d.vencimento)}</td><td>${fmtData(d.dataPagamento)}</td><td class="num">${fmtMoney(d.valor)}</td><td>${isReadOnly() ? '' : `<button class="btn" data-editar-despesa="${d.id}">Editar</button> <button class="btn" data-excluir-despesa="${d.id}">Excluir</button> <button class="btn danger" data-excluir-despesa-confirma="${d.id}" style="display:none;">Confirmar exclusão?</button>`}</td></tr>`
 ).join('') : `<tr><td colspan="6" style="color:var(--ink-faint);text-align:center;padding:20px;">Nenhum lançamento nesta competência.</td></tr>`;
 tbody.querySelectorAll('button[data-editar-despesa]').forEach(b=>{
 b.addEventListener('click', ()=> openDespesaModal(b.dataset.editarDespesa));
@@ -2222,14 +2225,14 @@ box.innerHTML = `
 <div class="card" style="margin-bottom:16px;">
 <table class="ledger">
 <thead><tr><th>Despesas fixas</th><th class="num">Valor</th></tr></thead>
-<tbody>${fixas.map(d=>`<tr><td>${d.descricao}</td><td class="num">${fmtMoney(d.valor)}</td></tr>`).join('') || '<tr><td colspan=2 style="color:var(--ink-faint);">Nenhuma</td></tr>'}
+<tbody>${fixas.map(d=>`<tr><td>${esc(d.descricao)}</td><td class="num">${fmtMoney(d.valor)}</td></tr>`).join('') || '<tr><td colspan=2 style="color:var(--ink-faint);">Nenhuma</td></tr>'}
 <tr class="total"><td>Total</td><td class="num">${fmtMoney(totalDespFixas)}</td></tr></tbody>
 </table>
 </div>
 <div class="card">
 <table class="ledger">
 <thead><tr><th>Despesas variáveis</th><th class="num">Valor</th></tr></thead>
-<tbody>${vars.map(d=>`<tr><td>${d.descricao}</td><td class="num">${fmtMoney(d.valor)}</td></tr>`).join('') || '<tr><td colspan=2 style="color:var(--ink-faint);">Nenhuma</td></tr>'}
+<tbody>${vars.map(d=>`<tr><td>${esc(d.descricao)}</td><td class="num">${fmtMoney(d.valor)}</td></tr>`).join('') || '<tr><td colspan=2 style="color:var(--ink-faint);">Nenhuma</td></tr>'}
 <tr class="total"><td>Total</td><td class="num">${fmtMoney(totalDespVar)}</td></tr></tbody>
 </table>
 </div>`;
@@ -2244,14 +2247,14 @@ const editBtn = canEdit ? (editing
 : `<button class="btn" id="btn-editar-pc">✏️ Editar esta competência</button>`) : '';
 box.innerHTML = `
 <div class="flex-between" style="margin-bottom:12px;">
-<div style="font-size:12.5px;color:var(--ink-soft);">Responsável do mês: <b>${item.responsavel||'—'}</b></div>
+<div style="font-size:12.5px;color:var(--ink-soft);">Responsável do mês: <b>${esc(item.responsavel||'—')}</b></div>
 <div>${editBtn}</div>
 </div>
 <div class="card" style="margin-bottom:16px;">
 <table class="ledger">
 <thead><tr><th>Receitas</th><th class="num">Esperado</th><th class="num">Recebido</th></tr></thead>
 <tbody>
-${item.receitas.map((r,i)=>`<tr><td>${r.categoria}${r.obs?`<div style="font-size:11px;color:var(--ink-faint);">${(''+r.obs).slice(0,140)}</div>`:''}</td>
+${item.receitas.map((r,i)=>`<tr><td>${esc(r.categoria)}${r.obs?`<div style="font-size:11px;color:var(--ink-faint);">${esc((''+r.obs).slice(0,140))}</div>`:''}</td>
 <td class="num">${editing?`<input data-sec="receitas" data-i="${i}" data-f="esperado" type="number" step="0.01" value="${r.esperado??''}" style="width:90px;text-align:right;">`:fmtMoney(r.esperado)}</td>
 <td class="num">${editing?`<input data-sec="receitas" data-i="${i}" data-f="recebido" type="number" step="0.01" value="${r.recebido??''}" style="width:90px;text-align:right;">`:fmtMoney(r.recebido)}</td></tr>`).join('')}
 <tr class="total"><td>Total</td><td class="num">${fmtMoney(item.totalReceitasEsperado)}</td><td class="num">${fmtMoney(item.totalReceitasRecebido)}</td></tr>
@@ -2261,14 +2264,14 @@ ${item.receitas.map((r,i)=>`<tr><td>${r.categoria}${r.obs?`<div style="font-size
 <div class="card" style="margin-bottom:16px;">
 <table class="ledger">
 <thead><tr><th>Despesas fixas</th><th>Forma</th><th class="num">Valor</th></tr></thead>
-<tbody>${item.despesasFixas.map((d,i)=>`<tr><td>${d.descricao}</td><td>${d.forma||'—'}</td><td class="num">${editing?`<input data-sec="despesasFixas" data-i="${i}" data-f="valor" type="number" step="0.01" value="${d.valor??''}" style="width:90px;text-align:right;">`:fmtMoney(d.valor)}</td></tr>`).join('') || '<tr><td colspan=3 style="color:var(--ink-faint);">Nenhuma</td></tr>'}
+<tbody>${item.despesasFixas.map((d,i)=>`<tr><td>${esc(d.descricao)}</td><td>${esc(d.forma||'—')}</td><td class="num">${editing?`<input data-sec="despesasFixas" data-i="${i}" data-f="valor" type="number" step="0.01" value="${d.valor??''}" style="width:90px;text-align:right;">`:fmtMoney(d.valor)}</td></tr>`).join('') || '<tr><td colspan=3 style="color:var(--ink-faint);">Nenhuma</td></tr>'}
 <tr class="total"><td colspan="2">Total</td><td class="num">${fmtMoney(item.totalDespesasFixas)}</td></tr></tbody>
 </table>
 </div>
 <div class="card">
 <table class="ledger">
 <thead><tr><th>Despesas variáveis</th><th>Forma</th><th class="num">Valor</th></tr></thead>
-<tbody>${item.despesasVariaveis.map((d,i)=>`<tr><td>${d.descricao}</td><td>${d.forma||'—'}</td><td class="num">${editing?`<input data-sec="despesasVariaveis" data-i="${i}" data-f="valor" type="number" step="0.01" value="${d.valor??''}" style="width:90px;text-align:right;">`:fmtMoney(d.valor)}</td></tr>`).join('') || '<tr><td colspan=3 style="color:var(--ink-faint);">Nenhuma</td></tr>'}
+<tbody>${item.despesasVariaveis.map((d,i)=>`<tr><td>${esc(d.descricao)}</td><td>${esc(d.forma||'—')}</td><td class="num">${editing?`<input data-sec="despesasVariaveis" data-i="${i}" data-f="valor" type="number" step="0.01" value="${d.valor??''}" style="width:90px;text-align:right;">`:fmtMoney(d.valor)}</td></tr>`).join('') || '<tr><td colspan=3 style="color:var(--ink-faint);">Nenhuma</td></tr>'}
 <tr class="total"><td colspan="2">Total</td><td class="num">${fmtMoney(item.totalDespesasVariaveis)}</td></tr></tbody>
 </table>
 </div>`;
@@ -2408,21 +2411,21 @@ const botoes = ro ? '' : (emListaNegra
 <button class="btn danger" data-excluir-fornecedor-confirma="${f.id}" style="display:none;font-size:12px;padding:6px 10px;margin-top:8px;">Excluir de vez?</button>`);
 return `
 <div class="fornecedor-card" style="${emListaNegra?'border-color:var(--alert-soft);':''}">
-<h4>${f.nome}${f.prestadores? ' <span style="font-size:11px;color:var(--ink-faint);font-weight:400;">('+f.prestadores+')</span>':''}</h4>
-<div class="cat">${f.categoria||'—'}</div>
-<div class="row" style="font-size:15px;font-weight:600;color:var(--ink);margin-top:6px;">📞 ${f.telefone||'—'}</div>
+<h4>${esc(f.nome)}${f.prestadores? ' <span style="font-size:11px;color:var(--ink-faint);font-weight:400;">('+f.prestadores+')</span>':''}</h4>
+<div class="cat">${esc(f.categoria||'—')}</div>
+<div class="row" style="font-size:15px;font-weight:600;color:var(--ink);margin-top:6px;">📞 ${esc(f.telefone||'—')}</div>
 <button class="btn" data-toggle-detalhes="${f.id}" style="width:100%;margin-top:10px;padding:10px;font-size:13px;">Ver detalhes ▾</button>
 <div class="fornecedor-detalhes" id="forn-detalhes-${f.id}" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);">
-<div class="row">👤 ${f.contato||'—'}</div>
-<div class="row">✉️ ${f.email||'—'}</div>
-<div class="row">🧾 CNPJ: ${f.cnpj||'—'}</div>
-<div class="row">📍 ${f.endereco||'—'}</div>
-<div class="row">📅 Cadastrado em: ${f.dataCadastro||'—'}</div>
+<div class="row">👤 ${esc(f.contato||'—')}</div>
+<div class="row">✉️ ${esc(f.email||'—')}</div>
+<div class="row">🧾 CNPJ: ${esc(f.cnpj||'—')}</div>
+<div class="row">📍 ${esc(f.endereco||'—')}</div>
+<div class="row">📅 Cadastrado em: ${esc(f.dataCadastro||'—')}</div>
 <div class="row">💳 Boleto: ${f.pagamentoBoleto ? 'Sim' : 'Não'}</div>
 ${!f.pagamentoBoleto ? `
-<div class="row">🏦 ${f.banco||'—'} — ${f.tipoConta==='poupanca'?'Poupança':'Corrente'} — Conta ${f.numeroConta||'—'}</div>
-<div class="row">🔑 PIX: ${f.pix||'—'}</div>` : ''}
-${f.obs? `<div class="row" style="margin-top:6px;font-style:italic;">${f.obs}</div>`:''}
+<div class="row">🏦 ${esc(f.banco||'—')} — ${f.tipoConta==='poupanca'?'Poupança':'Corrente'} — Conta ${esc(f.numeroConta||'—')}</div>
+<div class="row">🔑 PIX: ${esc(f.pix||'—')}</div>` : ''}
+${f.obs? `<div class="row" style="margin-top:6px;font-style:italic;">${esc(f.obs)}</div>`:''}
 ${botoes}
 </div>
 </div>`;
@@ -2520,7 +2523,7 @@ const porApto = r.valorTotal / r.numParcelas / numApt;
 return `<div class="card" style="margin-bottom:8px;padding:12px 14px;">
 <div class="flex-between">
 <div>
-<b>${r.descricao}</b>
+<b>${esc(r.descricao)}</b>
 <div style="font-size:12px;color:var(--ink-soft);margin-top:2px;">
 ${fmtMoney(r.valorTotal)} em ${r.numParcelas}x de ${fmtMoney(r.valorTotal/r.numParcelas)}
 (${fmtMoney(porApto)}/apto/mês) — de ${r.competenciaInicio} até ${addMonths(r.competenciaInicio, r.numParcelas-1)}
@@ -2628,7 +2631,7 @@ wrap.innerHTML = `
 <div class="login-hint" style="text-align:left;margin-bottom:14px;">Como Administrador, você pode enviar um PIN novo para qualquer outro perfil, direto para o e-mail já cadastrado dele.</div>
 ${outrosRoles.map(role=>`
 <div class="flex-between" style="padding:8px 0;border-bottom:1px solid var(--line);">
-<div><b>${ROLE_LABELS[role]}</b><div style="font-size:11.5px;color:var(--ink-faint);">${STATE.config.pins[role].email || 'sem e-mail cadastrado'}</div>${STATE.config.pins[role].viaAdmin ? '<div style="font-size:11px;color:#9a6b00;">Acesso definido pelo Administrador — aguardando o dono trocar o PIN</div>' : ''}</div>
+<div><b>${ROLE_LABELS[role]}</b><div style="font-size:11.5px;color:var(--ink-faint);">${esc(STATE.config.pins[role].email || 'sem e-mail cadastrado')}</div>${STATE.config.pins[role].viaAdmin ? '<div style="font-size:11px;color:#9a6b00;">Acesso definido pelo Administrador — aguardando o dono trocar o PIN</div>' : ''}</div>
 <div>
 <button class="btn" data-central-reset="${role}">Enviar novo PIN</button>
 <button class="btn primary" data-central-reset-confirma="${role}" style="display:none;">Confirmar envio?</button>
@@ -2848,12 +2851,12 @@ const results = [];
 for(let i=1;i<=STATE.config.numApartamentos;i++){
 const u = STATE.unidades[i];
 if((''+i).includes(q) || (u && u.morador && u.morador.nome && u.morador.nome.toLowerCase().includes(q))){
-results.push({label:`🏠 Apto ${i}${u&&u.morador&&u.morador.nome?' — '+u.morador.nome:''}`, action:()=>{ goto('unidades'); openUnidadeModal(i); }});
+results.push({label:`🏠 Apto ${i}${u&&u.morador&&u.morador.nome?' — '+esc(u.morador.nome):''}`, action:()=>{ goto('unidades'); openUnidadeModal(i); }});
 }
 }
 STATE.fornecedores.forEach(f=>{
 if(f.nome.toLowerCase().includes(q) || (f.categoria||'').toLowerCase().includes(q)){
-results.push({label:`🧰 ${f.nome}`, action:()=> goto('fornecedores')});
+results.push({label:`🧰 ${esc(f.nome)}`, action:()=> goto('fornecedores')});
 }
 });
 STATE.historico.forEach((item,idx)=>{
