@@ -363,6 +363,10 @@ select#pc-competencia{padding:8px 12px;border-radius:7px;border:1px solid var(--
 <div class="field"><label>Agência</label><input id="cfg-agencia"></div>
 <div class="field"><label>Conta</label><input id="cfg-conta"></div>
 </div>
+<div class="field-row">
+<div class="field"><label>WhatsApp da síndica (para comprovantes) — com DDD</label><input id="cfg-whatsapp" inputmode="tel" placeholder="41999999999"></div>
+<div class="field"></div>
+</div>
 <div class="section-heading">PINs de acesso por perfil (6 a 8 dígitos)</div>
 <div class="field-row">
 <div class="field"><label>Síndico(a) — PIN</label><input id="cfg-pin-sindico" maxlength="8" placeholder="•••••• (deixe em branco p/ não alterar)"></div>
@@ -576,6 +580,11 @@ Não
 <div class="field"><label>Data do pagamento</label><input id="pg-data" type="date"></div>
 </div>
 <div class="field"><label>Forma de pagamento</label><select id="pg-forma"><option>PIX</option><option>Transferência</option><option>Dinheiro</option><option>Boleto</option></select></div>
+<div id="pg-extrato-area" style="margin:6px 0 4px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--accent-soft);font-size:12.5px;">
+<div style="font-weight:600;margin-bottom:4px;">Regra de conferência (golpes com comprovante falso)</div>
+<div style="color:var(--ink-soft);margin-bottom:8px;">Só registre como pago o que aparecer no <b>extrato do banco</b> do condomínio, nunca só pela imagem do comprovante. No extrato, confira valor, data e nome do pagador. "Agendado" ou "em processamento" não é pago. Na dúvida, não lance e peça o número da transação. Não abra links nem arquivos que cheguem junto com comprovantes.</div>
+<label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;"><input type="checkbox" id="pg-conferido-extrato" style="margin-top:3px;"><span>Conferi este pagamento no extrato do banco.</span></label>
+</div>
 <div id="pg-recibo-area" style="margin-top:4px;"></div>
 <div class="modal-actions">
 <button class="btn danger" id="btn-cancelar-pagamento" style="margin-right:auto;">Cancelar este pagamento</button>
@@ -746,7 +755,7 @@ valorTaxaPadrao: 455,
 valorFundoReservaPadrao: 0,
 competenciaAtual: "2026-08",
 saldosBase: { condominio: 0, fundoReserva: 0, rateioReforma: 0 },
-dadosBancarios: { pix: "", banco: "", agencia: "", conta: "" },
+dadosBancarios: { pix: "", banco: "", agencia: "", conta: "", whatsapp: "" },
 rateios: [],
 pins: {
 sindico: { email: "" },
@@ -1714,6 +1723,8 @@ reciboArea.innerHTML = `<div class="login-hint" style="text-align:left;color:var
 } else {
 reciboArea.innerHTML = '';
 }
+document.getElementById('pg-conferido-extrato').checked = false;
+document.getElementById('pg-extrato-area').style.display = isReadOnly() ? 'none' : 'block';
 openModal('modal-pagamento');
 }
 async function enviarRecibo(apto, tipo, btn){
@@ -1800,6 +1811,10 @@ storageSetFila('pagamentos', STATE.pagamentos, true, true).then(()=> verificarPa
 logAction(`Cancelou o pagamento do Apto ${apto}${anterior?` (era ${fmtMoney(anterior.valorPago)}, pago em ${anterior.dataPagamento||'—'})`:''}`);
 });
 document.getElementById('btn-confirmar-pagamento').addEventListener('click', (e)=>{
+if(!document.getElementById('pg-conferido-extrato').checked){
+showToast('Confira o pagamento no extrato do banco e marque a caixa "Conferi este pagamento no extrato" antes de confirmar.');
+return;
+}
 document.getElementById('btn-confirmar-pagamento').style.display = 'none';
 document.getElementById('btn-confirmar-pagamento-etapa2').style.display = 'inline-block';
 });
@@ -1852,7 +1867,7 @@ renderUnidades();
 renderDashboard();
 showToast(pagouIntegral ? 'Pagamento registrado.' : `Pagamento parcial registrado (faltam ${fmtMoney(esperado-valor)}).`);
 storageSetFila('pagamentos', STATE.pagamentos, true, true).then(()=> verificarPagamentoEmBackground(key, {valorPago: valor, pago: pagouIntegral}));
-logAction(`Registrou pagamento ${pagouIntegral ? '' : 'PARCIAL '}(${tipo}) do Apto ${apto} (${fmtMoney(valor)}${pagouIntegral ? '' : ' de '+fmtMoney(esperado)+' esperado'})`);
+logAction(`Registrou pagamento ${pagouIntegral ? '' : 'PARCIAL '}(${tipo}) do Apto ${apto} (${fmtMoney(valor)}${pagouIntegral ? '' : ' de '+fmtMoney(esperado)+' esperado'}) — conferido no extrato do banco`);
 if(!pagouIntegral) return;
 if(dest.email){
 try{
@@ -2720,6 +2735,7 @@ document.getElementById('cfg-pix').value = c.dadosBancarios.pix;
 document.getElementById('cfg-banco').value = c.dadosBancarios.banco;
 document.getElementById('cfg-agencia').value = c.dadosBancarios.agencia;
 document.getElementById('cfg-conta').value = c.dadosBancarios.conta;
+document.getElementById('cfg-whatsapp').value = c.dadosBancarios.whatsapp || '';
 ['sindico','subsindico','conselho','administrador'].forEach(role=>{
 document.getElementById('cfg-pin-'+role).value = '';
 document.getElementById('cfg-email-'+role).value = c.pins[role].email || '';
@@ -2785,6 +2801,7 @@ c.dadosBancarios.pix = document.getElementById('cfg-pix').value;
 c.dadosBancarios.banco = document.getElementById('cfg-banco').value;
 c.dadosBancarios.agencia = document.getElementById('cfg-agencia').value;
 c.dadosBancarios.conta = document.getElementById('cfg-conta').value;
+c.dadosBancarios.whatsapp = document.getElementById('cfg-whatsapp').value.replace(/\D/g,'');
 if(!c.pins) c.pins = {};
 roles.forEach(role=>{
 const pinVal = document.getElementById('cfg-pin-'+role).value.trim();
