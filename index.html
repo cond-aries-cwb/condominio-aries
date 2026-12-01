@@ -387,6 +387,11 @@ select#pc-competencia{padding:8px 12px;border-radius:7px;border:1px solid var(--
 <div class="login-hint" style="text-align:left;margin-bottom:10px;">Cada perfil troca o próprio PIN em "Trocar meu PIN" (acima). O Administrador também pode definir o PIN e o e-mail dos outros perfis: isso fica registrado no log como "(via admin)" até o dono trocar o próprio PIN.</div>
 <button class="btn primary" id="btn-salvar-config">Salvar configurações</button>
 </div>
+<div class="section-heading" id="backup-externo-secao">Backup externo (pen drive / HD)</div>
+<div class="card" id="backup-externo-card">
+<p style="color:var(--ink-soft);margin:0 0 8px;" id="backup-externo-status">Verificando…</p>
+<button class="btn primary" id="btn-backup-config">Baixar backup agora</button>
+</div>
 <div id="central-seguranca-wrap"></div>
 <div class="section-heading">Registro de auditoria (log completo)</div>
 <div class="card" id="log-full" style="max-height:320px;overflow:auto;"></div>
@@ -593,6 +598,25 @@ Não
 <button class="btn primary" id="btn-confirmar-pagamento">Confirmar pagamento</button>
 <button class="btn primary" id="btn-confirmar-pagamento-etapa2" style="display:none;">Confirmar?</button>
 </div>
+</div>
+</div>
+<div class="modal-overlay" id="modal-backup-externo">
+<div class="modal" style="max-width:440px;">
+<div class="modal-header"><h3>Backup anual dos dados</h3></div>
+<p style="color:var(--ink-soft);">Faz 1 ano desde o último backup externo. Por segurança fiscal e legal, baixe agora uma cópia completa dos dados e guarde em um <b>pen drive ou HD externo</b> (fora do Google).</p>
+<p style="color:var(--ink-soft);font-size:13px;">Depois de baixar, confira se o arquivo abre no seu computador.</p>
+<div id="backup-externo-erro" style="color:#b3261e;font-size:13px;min-height:16px;"></div>
+<div class="modal-actions">
+<button class="btn" id="btn-backup-depois">Lembrar depois</button>
+<button class="btn primary" id="btn-backup-agora">Baixar backup agora</button>
+</div>
+</div>
+</div>
+<div class="modal-overlay" id="modal-backup-info">
+<div class="modal" style="max-width:420px;">
+<div class="modal-header"><h3>Backup anual já feito</h3></div>
+<p style="color:var(--ink-soft);" id="backup-info-texto"></p>
+<div class="modal-actions"><button class="btn primary" id="btn-backup-info-ok">Entendi</button></div>
 </div>
 </div>
 <div class="modal-overlay" id="modal-baixar-recibo">
@@ -956,6 +980,7 @@ document.getElementById('login-screen').style.display = 'none';
 document.getElementById('app').style.display = 'flex';
 document.getElementById('current-user-label').textContent = STATE.currentUser.label + (isReadOnly() ? ' · leitura' : '');
 renderAll();
+verificarBackupExterno();
 if(r.trocarPin){
 goto('config');
 showToast('Por segurança, defina agora o seu próprio PIN em "Trocar meu PIN".');
@@ -968,6 +993,68 @@ fazerLogout('Sessão encerrada automaticamente após 20 minutos.');
 iniciarBatimentoSessao(selectedRole);
 }
 }
+function fmtDataHoraBR(ts){ return new Date(ts).toLocaleDateString('pt-BR'); }
+let backupEmAndamento = false;
+async function baixarBackupExterno(botao, erroEl){
+if(backupEmAndamento) return false;
+backupEmAndamento = true;
+const textoOriginal = botao ? botao.textContent : '';
+if(botao){ botao.disabled = true; botao.textContent = 'Gerando arquivo… aguarde'; }
+if(erroEl) erroEl.textContent = '';
+try{
+const r = await apiCall('exportarBackupExterno', {}, 90000);
+const bin = atob(r.base64); const bytes = new Uint8Array(bin.length);
+for(let i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
+const blob = new Blob([bytes], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+const a = document.createElement('a');
+a.href = URL.createObjectURL(blob);
+a.download = 'SGCA_Backup_' + new Date(r.ts).toISOString().slice(0,10) + '.xlsx';
+document.body.appendChild(a); a.click(); a.remove();
+setTimeout(()=> URL.revokeObjectURL(a.href), 10000);
+showToast('Backup baixado. Guarde o arquivo em um pen drive ou HD externo.');
+return true;
+}catch(e){
+if(erroEl) erroEl.textContent = 'Não consegui gerar o backup agora. Tente de novo em alguns minutos.';
+else showToast('Não consegui gerar o backup agora. Tente de novo em alguns minutos.');
+return false;
+}finally{
+backupEmAndamento = false;
+if(botao){ botao.disabled = false; botao.textContent = textoOriginal; }
+}
+}
+async function verificarBackupExterno(){
+if(isReadOnly()) return;
+try{
+const s = await apiCall('statusBackupExterno');
+STATE.backupExterno = s;
+atualizarStatusBackupConfig();
+if(s.devido){ openModal('modal-backup-externo'); }
+else if(s.informar && s.ultimo){
+document.getElementById('backup-info-texto').textContent = (s.ultimo.quem || 'Um usuário') + ' já fez o backup externo anual em ' + fmtDataHoraBR(s.ultimo.ts) + '. Nada a fazer agora.';
+openModal('modal-backup-info');
+}
+}catch(e){ console.error('status do backup externo', e); }
+}
+function atualizarStatusBackupConfig(){
+const el = document.getElementById('backup-externo-status'); if(!el) return;
+const s = STATE.backupExterno;
+if(!s){ el.textContent = ''; return; }
+el.textContent = (s.ultimo ? 'Último backup externo: ' + fmtDataHoraBR(s.ultimo.ts) + ' — ' + s.ultimo.quem + '. ' : 'Nenhum backup externo feito ainda. ')
++ 'Próximo aviso: ' + fmtDataHoraBR(s.proximo) + '.';
+}
+document.getElementById('btn-backup-agora').addEventListener('click', async (e)=>{
+const ok = await baixarBackupExterno(e.currentTarget, document.getElementById('backup-externo-erro'));
+if(ok){ closeModal('modal-backup-externo'); verificarBackupExterno(); }
+});
+document.getElementById('btn-backup-depois').addEventListener('click', ()=> closeModal('modal-backup-externo'));
+document.getElementById('btn-backup-info-ok').addEventListener('click', async ()=>{
+closeModal('modal-backup-info');
+try{ await apiCall('backupVisto'); }catch(e){}
+});
+document.getElementById('btn-backup-config').addEventListener('click', async (e)=>{
+const ok = await baixarBackupExterno(e.currentTarget, null);
+if(ok) verificarBackupExterno();
+});
 let intervaloBatimentoSessao = null;
 function iniciarBatimentoSessao(role){
 if(intervaloBatimentoSessao) clearInterval(intervaloBatimentoSessao);
@@ -2789,6 +2876,8 @@ document.getElementById('cfg-email-'+role).disabled = ro || !pode;
 document.getElementById('cfg-pin-'+role).placeholder = pode ? '•••••• (deixe em branco p/ não alterar)' : 'somente o próprio perfil ou o Administrador';
 });
 document.getElementById('btn-salvar-config').style.display = ro ? 'none' : 'inline-block';
+['backup-externo-secao','backup-externo-card'].forEach(id=>{ const el=document.getElementById(id); if(el) el.style.display = ro ? 'none' : ''; });
+atualizarStatusBackupConfig();
 renderMeuPin();
 renderRateios();
 renderCentralSeguranca();
