@@ -1869,20 +1869,7 @@ showToast(pagouIntegral ? 'Pagamento registrado.' : `Pagamento parcial registrad
 storageSetFila('pagamentos', STATE.pagamentos, true, true).then(()=> verificarPagamentoEmBackground(key, {valorPago: valor, pago: pagouIntegral}));
 logAction(`Registrou pagamento ${pagouIntegral ? '' : 'PARCIAL '}(${tipo}) do Apto ${apto} (${fmtMoney(valor)}${pagouIntegral ? '' : ' de '+fmtMoney(esperado)+' esperado'}) — conferido no extrato do banco`);
 if(!pagouIntegral) return;
-if(dest.email){
-try{
-const r = await apiCall('enviarRecibo', { params: {
-tipo,
-email: dest.email, nome: dest.nome, nomeProprietario: dest.nomeProprietario,
-apto, referencia: comp,
-valorTaxa, valorFundo, valorRateio, valor,
-rateiosDetalhe: detalhesRateiosAtivos(comp),
-data: STATE.pagamentos[key].dataPagamento, forma: STATE.pagamentos[key].forma,
-nomeCondominio: STATE.config.nomeCondominio
-}});
-if(r.ok){ logAction(`Recibo enviado automaticamente ao Apto ${apto} (${tipo})`); showToast('Pagamento registrado — recibo enviado automaticamente.'); }
-}catch(err){ console.error('falha ao enviar recibo automático', err); }
-}
+// Abre a pergunta do PDF na hora; o e-mail do recibo segue em segundo plano
 abrirPerguntaBaixarRecibo(apto, tipo, dest, {
 tipo,
 nome: dest.nome, nomeProprietario: dest.nomeProprietario,
@@ -1892,6 +1879,21 @@ rateiosDetalhe: detalhesRateiosAtivos(comp),
 data: STATE.pagamentos[key].dataPagamento, forma: STATE.pagamentos[key].forma,
 nomeCondominio: STATE.config.nomeCondominio
 });
+if(dest.email){
+const dadosRecibo = {
+tipo,
+email: dest.email, nome: dest.nome, nomeProprietario: dest.nomeProprietario,
+apto, referencia: comp,
+valorTaxa, valorFundo, valorRateio, valor,
+rateiosDetalhe: detalhesRateiosAtivos(comp),
+data: STATE.pagamentos[key].dataPagamento, forma: STATE.pagamentos[key].forma,
+nomeCondominio: STATE.config.nomeCondominio
+};
+apiCall('enviarRecibo', { params: dadosRecibo }, 60000).then(r=>{
+if(r.ok){ logAction(`Recibo enviado automaticamente ao Apto ${apto} (${tipo})`); showToast('Recibo enviado por e-mail.'); }
+else { showToast('Não foi possível enviar o recibo por e-mail ao Apto ' + apto + '.'); }
+}).catch(err=>{ console.error('falha ao enviar recibo automático', err); showToast('⚠ Erro ao enviar o recibo por e-mail ao Apto ' + apto + '.'); });
+}
 });
 function abrirPerguntaBaixarRecibo(apto, tipo, dest, paramsPDF){
 STATE.reciboPendente = { apto, tipo, dest, paramsPDF };
