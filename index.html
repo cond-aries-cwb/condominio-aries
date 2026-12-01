@@ -630,6 +630,8 @@ despesas: null,
 fornecedores: null,
 log: null,
 historico: null,
+versoes: {},
+avisos: [],
 currentUser: null, // {role, label}
 editingUnidade: null,
 editingPagamento: null,
@@ -707,18 +709,33 @@ console.error('storage read error', e);
 return fallback;
 }
 }
+let recarregandoPorConflito = false;
 async function storageSet(key, value, shared, silent){
 const tempoLimite = (key === 'pagamentos' || key === 'log') ? 25000 : 15000;
-const doWrite = () => key === 'historico-prestacao'
-? apiCall('setHistorico', {value}, tempoLimite)
-: apiCall('set', {key, value}, tempoLimite);
+const chaveVersao = key === 'historico-prestacao' ? 'historico' : String(key).toLowerCase();
 for(let tentativa=1; tentativa<=3; tentativa++){
 try{
-await doWrite();
+const versao = (STATE.versoes && STATE.versoes[chaveVersao] !== undefined) ? STATE.versoes[chaveVersao] : undefined;
+const r = key === 'historico-prestacao'
+? await apiCall('setHistorico', {value, versao}, tempoLimite)
+: await apiCall('set', {key, value, versao}, tempoLimite);
+if(r && typeof r.versao === 'number'){ STATE.versoes = STATE.versoes || {}; STATE.versoes[chaveVersao] = r.versao; }
 if(tentativa>1) console.log('storage retry succeeded for', key, 'na tentativa', tentativa);
 return;
 }catch(e){
 if(e && e.message === 'sessao_expirada') return;
+if(e && e.message === 'versao_antiga'){
+if(!recarregandoPorConflito){
+recarregandoPorConflito = true;
+showToast('⚠ Outra pessoa alterou esses dados enquanto você trabalhava. Vou recarregar a página para não apagar o trabalho dela — refaça sua última alteração.');
+setTimeout(()=> location.reload(), 4500);
+}
+return;
+}
+if(e && e.message === 'dados_corrompidos'){
+showToast('⚠ Esta parte da planilha está ilegível. Nada foi gravado, para não perder dados. Avise o suporte e restaure o backup.');
+return;
+}
 console.error('storage error (tentativa '+tentativa+')', key, e);
 if(tentativa<3){
 await new Promise(r=>setTimeout(r, 600*tentativa));
@@ -769,9 +786,23 @@ administrador: { email: "" }
 };
 }
 const SGCA_CACHE_KEY = 'sgca_cache_aries_v1';
+function mostrarAvisosDados(){
+let el = document.getElementById('banner-dados-ilegiveis');
+if(!STATE.avisos || !STATE.avisos.length){ if(el) el.remove(); return; }
+if(!el){
+el = document.createElement('div');
+el.id = 'banner-dados-ilegiveis';
+el.style.cssText = 'position:sticky;top:0;z-index:9999;background:#b3261e;color:#fff;padding:10px 14px;font-weight:600;font-size:14px;line-height:1.4';
+document.body.insertBefore(el, document.body.firstChild);
+}
+el.textContent = '⚠ ATENÇÃO: ' + STATE.avisos.join(' ');
+}
 function aplicarDados(data, doWrite){
+STATE.versoes = data.versoes || {};
+STATE.avisos = data.avisos || [];
+const configIlegivel = STATE.avisos.some(a=>/Configura/.test(a));
 STATE.config = data.config || defaultConfig();
-const configEraNova = !data.config;
+const configEraNova = !data.config && !configIlegivel;
 if(!STATE.config.saldosBase){
 STATE.config.saldosBase = STATE.config.saldos || { condominio:0, fundoReserva:0, rateioReforma:0 };
 delete STATE.config.saldos;
@@ -803,6 +834,7 @@ if(!STATE.historico || STATE.historico.length === 0){
 STATE.historico = HISTORICO_SEED.slice();
 }
 document.getElementById('login-condo-name').textContent = STATE.config.nomeCondominio;
+mostrarAvisosDados();
 if(doWrite && configEraNova){
 storageSet('config', STATE.config, true, true);
 }
@@ -901,7 +933,7 @@ r = await apiCall('login', { role: selectedRole, pin }, 30000);
 console.error('falha no login', e);
 btn.disabled = false;
 btn.textContent = textoOriginal;
-err.textContent = 'Não consegui conectar ao servidor. Verifique a internet e tente de novo.';
+err.textContent = (e && /dados_corrompidos/.test(e.message)) ? 'As configurações na planilha estão ilegíveis. Nada foi alterado. Restaure o backup (pasta "SGCA Backups" no Drive) e tente de novo.' : 'Não consegui conectar ao servidor. Verifique a internet e tente de novo.';
 return;
 }
 btn.disabled = false;
