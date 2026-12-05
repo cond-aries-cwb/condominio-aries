@@ -577,6 +577,7 @@ Não
 </div>
 </div>
 </div>
+<div class="modal-overlay" id="modal-ciente" style="z-index:200;"><div class="modal"><div class="modal-header"><h3>⚠ Atenção</h3></div><div id="ciente-texto" style="font-size:13.5px;"></div><div class="login-hint" style="text-align:left;margin:6px 0 12px;">Ao tocar em "Estou ciente", seu perfil e a data ficam anotados no registro de atividades.</div><div style="display:flex;gap:8px;"><button type="button" class="btn" id="ciente-voltar" style="flex:1;">Voltar</button><button type="button" class="btn-primary" id="ciente-ok" style="flex:1;">Estou ciente</button></div></div></div>
 <div class="modal-overlay" id="modal-pagamento">
 <div class="modal">
 <div class="modal-header"><h3 id="modal-pagamento-title">Registrar pagamento</h3><button class="modal-close" data-close="">✕</button></div>
@@ -2285,6 +2286,7 @@ reciboArea.innerHTML = `<div class="login-hint" style="text-align:left;color:var
 } else {
 reciboArea.innerHTML = '';
 }
+STATE.cienciaOk = null;
 document.getElementById('pg-conferido-extrato').checked = false;
 atualizarMensagemVerificado();
 document.getElementById('pg-extrato-area').style.display = isReadOnly() ? 'none' : 'block';
@@ -2297,6 +2299,10 @@ const key = tipo === 'fundorateio' ? `${comp}_${apto}_prop` : `${comp}_${apto}`;
 const pagamento = STATE.pagamentos[key];
 if(!pagamento || !pagamento.pago){
 alert('O Recibo somente poderá ser enviado mediante pagamento integral das atribuições.');
+return;
+}
+if(STATE.cienciaOk !== key){
+exigirCiencia(apto, tipo, key, 'reenviar o recibo por e-mail', ()=> enviarRecibo(apto, tipo, btn));
 return;
 }
 btn.disabled = true;
@@ -2370,8 +2376,12 @@ showToast(`⚠ Não consegui confirmar na planilha o pagamento do Apto ${aptoNum
 })();
 }
 document.getElementById('btn-cancelar-pagamento').addEventListener('click', (e)=>{
+const aptoC = STATE.editingPagamento, tipoC = STATE.editingPagamentoTipo || 'completo', compC = STATE.config.competenciaAtual;
+const keyC = tipoC === 'fundorateio' ? `${compC}_${aptoC}_prop` : `${compC}_${aptoC}`;
+exigirCiencia(aptoC, tipoC, keyC, 'cancelar o pagamento', ()=>{
 document.getElementById('btn-cancelar-pagamento').style.display = 'none';
 document.getElementById('btn-cancelar-pagamento-confirma').style.display = 'inline-block';
+});
 });
 document.getElementById('btn-cancelar-pagamento-confirma').addEventListener('click', async (e)=>{
 const apto = STATE.editingPagamento;
@@ -2390,6 +2400,12 @@ storageSetFila('pagamentos', STATE.pagamentos, true, true).then(()=> verificarPa
 logAction(`Cancelou o pagamento do Apto ${apto}${anterior?` (era ${fmtMoney(anterior.valorPago)}, pago em ${anterior.dataPagamento||'—'})`:''}`);
 });
 document.getElementById('btn-confirmar-pagamento').addEventListener('click', (e)=>{
+const aptoK = STATE.editingPagamento, tipoK = STATE.editingPagamentoTipo || 'completo', compK = STATE.config.competenciaAtual;
+const keyK = tipoK === 'fundorateio' ? `${compK}_${aptoK}_prop` : `${compK}_${aptoK}`;
+if(STATE.cienciaOk !== keyK && pagamentoJaRegistrado(keyK)){
+exigirCiencia(aptoK, tipoK, keyK, 'registrar um novo pagamento', ()=>{ document.getElementById('btn-confirmar-pagamento').click(); });
+return;
+}
 if(!document.getElementById('pg-conferido-extrato').checked){
 showToast('Confira o pagamento no extrato do banco e marque a caixa "Conferi este pagamento no extrato" antes de confirmar.');
 return;
@@ -3184,6 +3200,42 @@ if(!msg) return;
 const marcado = document.getElementById('pg-conferido-extrato').checked;
 if(marcado){ const t = textoVerificado(); msg.textContent = `Verificado por ${t.quem} em ${t.quando}. Pagamento confirmado.`; }
 msg.style.display = marcado ? 'block' : 'none';
+}
+
+/* ---------------- AVISO "PAGAMENTO JÁ REGISTRADO" (ciência registrada no log) ---------------- */
+function fmtDataBR(iso){ const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(iso||'')); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; }
+function dadosVerificacaoPagamento(reg){
+const lista = Array.isArray(reg && reg.pagamentos) ? reg.pagamentos : [];
+const v = lista.slice().reverse().find(p=> p && p.verificadoPor);
+return v ? { quem: v.verificadoPor, quando: fmtDataBR(v.verificadoEm) } : null;
+}
+function pagamentoJaRegistrado(key){
+const reg = STATE.pagamentos[key];
+return !!(reg && reg.valorPago > 0);
+}
+function exigirCiencia(apto, tipo, key, acaoTexto, prosseguir){
+if(STATE.cienciaOk === key || !pagamentoJaRegistrado(key)){ prosseguir(); return; }
+const reg = STATE.pagamentos[key];
+const ver = dadosVerificacaoPagamento(reg);
+const dest = resolverDestinatarioPagamento(apto, tipo);
+const linhas = [];
+linhas.push(`<b>Este pagamento do Apto ${esc(apto)} já foi registrado.</b>`);
+linhas.push(`Valor: <b>${esc(fmtMoney(reg.valorPago))}</b>${reg.dataPagamento ? ' · pago em ' + esc(fmtDataBR(reg.dataPagamento) || reg.dataPagamento) : ''}${reg.forma ? ' · ' + esc(reg.forma) : ''}${reg.pago ? '' : ' · <span style="color:var(--alert);">pagamento parcial</span>'}`);
+linhas.push(ver ? `<b>Verificado por ${esc(ver.quem)} em ${esc(ver.quando)}. Pagamento confirmado.</b>` : 'Este registro é anterior ao controle de verificação: não há anotação de quem conferiu no extrato.');
+if(reg.pago){ linhas.push(dest.email ? `Recibo já enviado automaticamente para ${esc(dest.email)}.` : 'Pagamento integral registrado (sem e-mail cadastrado para o recibo).'); }
+linhas.push(`<span style="color:var(--ink-soft);">Ação que você iniciou: <b>${esc(acaoTexto)}</b>.</span>`);
+document.getElementById('ciente-texto').innerHTML = linhas.map(l=>`<div style="margin-bottom:8px;">${l}</div>`).join('');
+const ok = document.getElementById('ciente-ok'), nao = document.getElementById('ciente-voltar');
+const fechar = ()=>{ closeModal('modal-ciente'); ok.onclick = null; nao.onclick = null; };
+nao.onclick = fechar;
+ok.onclick = async ()=>{
+fechar();
+STATE.cienciaOk = key;
+const quem = (STATE.currentUser && STATE.currentUser.label) || 'perfil não identificado';
+try{ await logAction(`${quem} confirmou estar ciente de que o pagamento do Apto ${apto} (${tipo}) já estava registrado${reg.pago ? ', com recibo enviado' : ' (parcial)'}${ver ? ', verificado por ' + ver.quem + ' em ' + ver.quando : ''}, ao iniciar: ${acaoTexto}`); }catch(e){ console.error('falha ao registrar ciência no log', e); }
+prosseguir();
+};
+openModal('modal-ciente');
 }
 
 /* ---------------- RENDER: FORNECEDORES ---------------- */
