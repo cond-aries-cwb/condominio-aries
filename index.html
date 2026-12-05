@@ -599,6 +599,7 @@ Não
 <div style="font-weight:600;margin-bottom:4px;">Regra de conferência (golpes com comprovante falso)</div>
 <div style="color:var(--ink-soft);margin-bottom:8px;">Só registre como pago o que aparecer no <b>extrato do banco</b> do condomínio, nunca só pela imagem do comprovante. No extrato, confira valor, data e nome do pagador. "Agendado" ou "em processamento" não é pago. Na dúvida, não lance e peça o número da transação. Não abra links nem arquivos que cheguem junto com comprovantes.</div>
 <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;"><input type="checkbox" id="pg-conferido-extrato" style="margin-top:3px;"><span>Conferi este pagamento no extrato do banco.</span></label>
+<div id="pg-verificado-msg" style="display:none;margin-top:8px;font-weight:600;color:var(--accent);"></div>
 </div>
 <div id="pg-recibo-area" style="margin-top:4px;"></div>
 <div id="pg-prestacao-area" style="margin-top:6px;"></div>
@@ -2285,6 +2286,7 @@ reciboArea.innerHTML = `<div class="login-hint" style="text-align:left;color:var
 reciboArea.innerHTML = '';
 }
 document.getElementById('pg-conferido-extrato').checked = false;
+atualizarMensagemVerificado();
 document.getElementById('pg-extrato-area').style.display = isReadOnly() ? 'none' : 'block';
 prepararAreaPrestacaoPagamento(apto, tipo, dest, comp, !!(pagamento && pagamento.pago));
 openModal('modal-pagamento');
@@ -2424,7 +2426,9 @@ tipo,
 destinatario: dest.nome || '',
 valor: valor,
 data: dataPagamento,
-forma: formaPagamento
+forma: formaPagamento,
+verificadoPor: (STATE.currentUser && STATE.currentUser.label) || '',
+verificadoEm: new Date().toISOString().slice(0,10)
 };
 STATE.pagamentos[key] = {
 pago: pagouIntegral,
@@ -2469,7 +2473,7 @@ nomeCondominio: STATE.config.nomeCondominio
 (async ()=>{
 let anexo = null;
 const info = avaliarAnexoPrestacao(apto, tipo, comp);
-const marcou = !!(document.getElementById('pg-anexar-prestacao') && document.getElementById('pg-anexar-prestacao').checked);
+const marcou = !!(document.getElementById('pg-anexar-prestacao') && document.getElementById('pg-anexar-prestacao').dataset.ativo === '1');
 if(info && (info.modo === 'sempre' || (info.modo === 'perguntar' && marcou))){
 try{
 const pdf = await gerarPrestacaoPDF(info.dados);
@@ -3132,7 +3136,14 @@ if(isReadOnly() || jaPago || !dest.email) return;
 const info = avaliarAnexoPrestacao(apto, tipo, comp);
 if(!info) return;
 if(info.modo === 'perguntar'){
-area.innerHTML = `<label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;font-size:13px;"><input type="checkbox" id="pg-anexar-prestacao" style="margin-top:3px;"><span>Anexar ao recibo a <b>prestação de contas de ${esc(info.labelLonga)}</b> (PDF).</span></label>`;
+area.innerHTML = `<button type="button" class="btn" id="pg-anexar-prestacao" data-ativo="0" style="width:100%;text-align:left;">📎 Anexar ao recibo a prestação de contas de ${esc(info.labelLonga)} (PDF)</button>`;
+const bt = document.getElementById('pg-anexar-prestacao');
+bt.addEventListener('click', ()=>{
+const ativo = bt.dataset.ativo !== '1';
+bt.dataset.ativo = ativo ? '1' : '0';
+bt.classList.toggle('btn-primary', ativo);
+bt.textContent = ativo ? `✓ Prestação de contas de ${info.labelLonga} será anexada ao recibo (toque para remover)` : `📎 Anexar ao recibo a prestação de contas de ${info.labelLonga} (PDF)`;
+});
 } else {
 area.innerHTML = `<div class="login-hint" style="text-align:left;">A prestação de contas de <b>${esc(info.labelLonga)}</b> será anexada ao recibo (ajuste em Configurações).</div>`;
 }
@@ -3161,6 +3172,19 @@ showToast('⚠ ' + (err.message || 'Não consegui gerar o PDF.'));
 }
 btn.disabled = false; btn.textContent = original;
 });
+
+document.getElementById('pg-conferido-extrato').addEventListener('change', ()=>{ atualizarMensagemVerificado(); });
+function textoVerificado(){
+const quem = (STATE.currentUser && STATE.currentUser.label) || 'perfil não identificado';
+return { quem, quando: new Date().toLocaleDateString('pt-BR') };
+}
+function atualizarMensagemVerificado(){
+const msg = document.getElementById('pg-verificado-msg');
+if(!msg) return;
+const marcado = document.getElementById('pg-conferido-extrato').checked;
+if(marcado){ const t = textoVerificado(); msg.textContent = `Verificado por ${t.quem} em ${t.quando}. Pagamento confirmado.`; }
+msg.style.display = marcado ? 'block' : 'none';
+}
 
 /* ---------------- RENDER: FORNECEDORES ---------------- */
 function renderFornecedores(){
