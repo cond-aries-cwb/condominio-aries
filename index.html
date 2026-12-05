@@ -326,10 +326,11 @@ select#pc-competencia{padding:8px 12px;border-radius:7px;border:1px solid var(--
 <div class="field"><label>Nº de apartamentos</label><input id="cfg-numapt" type="number" min="1"></div>
 <div class="field"><label>Nº de vagas</label><input id="cfg-numvagas" type="number" min="0"></div>
 </div>
-<div class="field-row">
-<div class="field"><label>Valor padrão da taxa (R$)</label><input id="cfg-valortaxa" type="number" step="0.01"></div>
-<div class="field"><label>Valor padrão do Fundo de Reserva (R$)</label><input id="cfg-fundoreserva" type="number" step="0.01"></div>
-</div>
+<div class="section-heading">Taxa condominial e fundo de reserva — valores por período</div>
+<div class="login-hint" style="text-align:left;margin-bottom:10px;">Cada linha vale <b>a partir do mês indicado</b> até o próximo reajuste. Quando houver reajuste, toque em "Adicionar" e informe o mês em que o valor novo começa: os meses anteriores não mudam.</div>
+<div class="field"><label>Taxa condominial</label><div id="rj-taxa"></div><button type="button" class="btn rj-btn" data-rj="taxa">＋ Adicionar reajuste da taxa</button></div>
+<div class="field"><label>Fundo de reserva</label><div id="rj-fundo"></div><button type="button" class="btn rj-btn" data-rj="fundo">＋ Adicionar reajuste do fundo</button></div>
+<div class="field"><button type="button" class="btn rj-btn" id="btn-conferir-valores">🔎 Conferir pagamentos já lançados × valores</button></div>
 <div class="field-row">
 <div class="field"><label>Competência atual</label><input id="cfg-competencia" type="month"></div>
 <div class="field"></div>
@@ -577,6 +578,7 @@ Não
 </div>
 </div>
 </div>
+<div class="modal-overlay" id="modal-conf-valores" style="z-index:200;"><div class="modal"><div class="modal-header"><h3>Conferência de valores</h3><button class="modal-close" data-close="">✕</button></div><div id="conf-valores-texto" style="font-size:13px;max-height:60vh;overflow:auto;"></div></div></div>
 <div class="modal-overlay" id="modal-ciente" style="z-index:200;"><div class="modal"><div class="modal-header"><h3>⚠ Atenção</h3></div><div id="ciente-texto" style="font-size:13.5px;"></div><div class="login-hint" style="text-align:left;margin:6px 0 12px;">Ao tocar em "Estou ciente", seu perfil e a data ficam anotados no registro de atividades.</div><div style="display:flex;gap:8px;"><button type="button" class="btn" id="ciente-voltar" style="flex:1;">Voltar</button><button type="button" class="btn-primary" id="ciente-ok" style="flex:1;">Estou ciente</button></div></div></div>
 <div class="modal-overlay" id="modal-pagamento">
 <div class="modal">
@@ -1591,13 +1593,13 @@ const fim = addMonths(r.competenciaInicio, r.numParcelas);
 return comp >= r.competenciaInicio && comp < fim;
 });
 }
-function taxaDevidaApto(apto){
+function taxaDevidaApto(apto, comp){
 const u = STATE.unidades[apto];
 if(u && u.isentoTaxa) return 0;
-return STATE.config.valorTaxaPadrao;
+return valorVigente('taxa', comp);
 }
-function fundoDevidoApto(){
-return Number(STATE.config.valorFundoReservaPadrao) || 0;
+function fundoDevidoApto(comp){
+return valorVigente('fundo', comp);
 }
 function tagsUnidade(u){
 const tags = [];
@@ -1631,14 +1633,14 @@ if(u.administracao && u.administracao.ehImobiliaria) return {label:'Imobiliária
 return {label:'Locador e Proprietário', cls:'tag-vinho', dot:'vinho'};
 }
 function linhasPagamentoCompetencia(comp){
-const fundoApto = fundoDevidoApto();
+const fundoApto = fundoDevidoApto(comp);
 const rateioApto = parcelaRateioPorApto(comp);
 const linhas = [];
 for(let i=1;i<=STATE.config.numApartamentos;i++){
 const u = STATE.unidades[i] || {};
 if(!(u.morador && u.morador.nome)) continue;
 const ehProp = !!u.moradorEhProprietario;
-const taxaEfetiva = taxaDevidaApto(i);
+const taxaEfetiva = taxaDevidaApto(i, comp);
 if(ehProp){
 linhas.push({apto:i, tipo:'completo', valorEsperado: taxaEfetiva + fundoApto + rateioApto});
 } else {
@@ -2960,7 +2962,7 @@ const cfg = STATE.config || {};
 const n = cfg.numApartamentos || 0;
 let espT=0, recT=0, espF=0, recF=0, recR=0;
 for(let i=1;i<=n;i++){
-espT += taxaDevidaApto(i); espF += fundoDevidoApto();
+espT += taxaDevidaApto(i, comp); espF += fundoDevidoApto(comp);
 ['','_prop'].forEach(suf=>{
 const p = (STATE.pagamentos||{})[comp+'_'+i+suf];
 if(!p || !p.valorPago) return;
@@ -3237,6 +3239,91 @@ prosseguir();
 };
 openModal('modal-ciente');
 }
+
+/* ---------------- VALORES POR PERÍODO (taxa e fundo de reserva) ---------------- */
+function listaReajustes(tipo){
+const cfg = STATE.config || {};
+const l = cfg.reajustes && Array.isArray(cfg.reajustes[tipo]) ? cfg.reajustes[tipo] : null;
+if(l && l.length) return l.slice().sort((a,b)=> String(a.desde).localeCompare(String(b.desde)));
+const padrao = tipo === 'taxa' ? cfg.valorTaxaPadrao : cfg.valorFundoReservaPadrao;
+return [{ desde: '0000-00', valor: Number(padrao) || 0 }];
+}
+function valorVigente(tipo, comp){
+comp = comp || (STATE.config && STATE.config.competenciaAtual) || '';
+const lista = listaReajustes(tipo);
+let v = lista[0].valor;
+lista.forEach(r=>{ if(String(r.desde) <= comp) v = r.valor; });
+return Number(v) || 0;
+}
+function linhaReajusteHTML(r){
+return `<div class="rj-linha" style="display:flex;gap:6px;margin-bottom:6px;align-items:center;flex-wrap:wrap;"><span style="font-size:12.5px;">A partir de</span><input type="month" class="rj-desde" value="${esc(r.desde && r.desde !== '0000-00' ? r.desde : '')}" style="flex:1;min-width:130px;"><span style="font-size:12.5px;">R$</span><input type="number" step="0.01" min="0" class="rj-valor" value="${esc(String(r.valor))}" style="flex:1;min-width:90px;"><button type="button" class="btn rj-btn rj-del" title="Remover esta linha">✕</button></div>`;
+}
+function renderReajustes(ro){
+['taxa','fundo'].forEach(tipo=>{
+let lista = listaReajustes(tipo);
+if(lista.length === 1 && lista[0].desde === '0000-00') lista = [{ desde: STATE.config.competenciaAtual || '', valor: lista[0].valor }];
+document.getElementById('rj-' + tipo).innerHTML = lista.map(linhaReajusteHTML).join('');
+});
+document.querySelectorAll('#view-config .rj-btn').forEach(b=> b.disabled = !!ro);
+}
+function lerReajustes(){
+const out = {};
+for(const tipo of ['taxa','fundo']){
+const nome = tipo === 'taxa' ? 'da taxa' : 'do fundo de reserva';
+const linhas = [...document.querySelectorAll('#rj-' + tipo + ' .rj-linha')].map(l=>({ desde: l.querySelector('.rj-desde').value, valor: l.querySelector('.rj-valor').value }));
+if(!linhas.length) return { erro: `Cadastre pelo menos um valor ${nome}. Nada foi salvo ainda.` };
+const vistos = {};
+const lista = [];
+for(const l of linhas){
+if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(l.desde)) return { erro: `Escolha o mês de início em todas as linhas ${nome}. Nada foi salvo ainda.` };
+const v = parseFloat(l.valor);
+if(!isFinite(v) || v < 0) return { erro: `Confira os valores ${nome}: há uma linha sem valor. Nada foi salvo ainda.` };
+if(vistos[l.desde]) return { erro: `Há dois valores ${nome} começando no mesmo mês (${l.desde.slice(5)}/${l.desde.slice(0,4)}). Nada foi salvo ainda.` };
+vistos[l.desde] = true;
+lista.push({ desde: l.desde, valor: Math.round(v*100)/100 });
+}
+lista.sort((a,b)=> a.desde.localeCompare(b.desde));
+out[tipo] = lista;
+}
+return out;
+}
+function conferirValoresLancados(){
+const itens = [];
+Object.keys(STATE.pagamentos || {}).forEach(key=>{
+const p = STATE.pagamentos[key];
+if(!p || !p.pago || p.valorPago <= 0) return;
+const m = /^(\d{4}-\d\d)_(\d+)(_prop)?$/.exec(key);
+if(!m) return;
+const comp = m[1], apto = m[2], tipo = p.tipo || (m[3] ? 'fundorateio' : 'completo');
+const dif = [];
+if(tipo !== 'fundorateio' && p.valorTaxa !== undefined){
+const esp = taxaDevidaApto(apto, comp);
+if(Math.abs((p.valorTaxa||0) - esp) > 0.009) dif.push(`taxa lançada ${fmtMoney(p.valorTaxa||0)}, tabela ${fmtMoney(esp)}`);
+}
+if(tipo !== 'taxa' && p.valorFundo !== undefined){
+const esp = fundoDevidoApto(comp);
+if(Math.abs((p.valorFundo||0) - esp) > 0.009) dif.push(`fundo lançado ${fmtMoney(p.valorFundo||0)}, tabela ${fmtMoney(esp)}`);
+}
+if(dif.length) itens.push({ comp, apto, tipo, txt: dif.join('; ') });
+});
+itens.sort((a,b)=> a.comp.localeCompare(b.comp) || Number(a.apto) - Number(b.apto));
+const el = document.getElementById('conf-valores-texto');
+el.innerHTML = itens.length
+? `<div style="margin-bottom:8px;"><b>${itens.length}</b> pagamento(s) lançado(s) com valor diferente da tabela. Nada foi alterado.</div>` + itens.slice(0,200).map(i=>`<div style="padding:4px 0;border-bottom:1px solid var(--line);">${esc(prestaLabelCurta(i.comp))} · Apto ${esc(i.apto)}${i.tipo==='fundorateio'?' (proprietário)':''}: ${esc(i.txt)}</div>`).join('') + (itens.length>200 ? `<div style="margin-top:6px;">... e mais ${itens.length-200}.</div>` : '')
+: 'Todos os pagamentos integrais já lançados batem com a tabela de valores.';
+openModal('modal-conf-valores');
+}
+document.getElementById('view-config').addEventListener('click', (e)=>{
+const add = e.target.closest('[data-rj]');
+if(add && !add.disabled){
+const tipo = add.dataset.rj;
+document.getElementById('rj-' + tipo).insertAdjacentHTML('beforeend', linhaReajusteHTML({ desde:'', valor:'' }));
+return;
+}
+const del = e.target.closest('.rj-del');
+if(del && !del.disabled){ del.closest('.rj-linha').remove(); return; }
+if(e.target.closest('#btn-conferir-valores')) conferirValoresLancados();
+});
 
 /* ---------------- RENDER: FORNECEDORES ---------------- */
 function renderFornecedores(){
@@ -3662,8 +3749,7 @@ const c = STATE.config;
 document.getElementById('cfg-nome').value = c.nomeCondominio;
 document.getElementById('cfg-numapt').value = c.numApartamentos;
 document.getElementById('cfg-numvagas').value = c.numVagas;
-document.getElementById('cfg-valortaxa').value = c.valorTaxaPadrao;
-document.getElementById('cfg-fundoreserva').value = c.valorFundoReservaPadrao || 0;
+renderReajustes(isReadOnly());
 document.getElementById('cfg-competencia').value = c.competenciaAtual;
 document.getElementById('cfg-saldo-condo').value = c.saldosBase.condominio;
 document.getElementById('cfg-saldo-fundo').value = c.saldosBase.fundoReserva;
@@ -3719,6 +3805,8 @@ showToast('O e-mail de ' + ROLE_LABELS[role] + ' parece incompleto. Nada foi sal
 return;
 }
 }
+const rjLido = lerReajustes();
+if(rjLido.erro){ showToast(rjLido.erro); return; }
 btn.disabled = true;
 btn.textContent = 'Salvando...';
 // Busca a versão mais recente da planilha antes de sobrescrever — evita apagar mudanças
@@ -3733,10 +3821,10 @@ console.error('não consegui buscar a versão mais recente antes de salvar, usan
 c.nomeCondominio = document.getElementById('cfg-nome').value;
 c.numApartamentos = parseInt(document.getElementById('cfg-numapt').value)||c.numApartamentos;
 c.numVagas = parseInt(document.getElementById('cfg-numvagas').value)||c.numVagas;
-c.valorTaxaPadrao = parseFloat(document.getElementById('cfg-valortaxa').value)||c.valorTaxaPadrao;
-c.valorFundoReservaPadrao =
-parseFloat(document.getElementById('cfg-fundoreserva').value) || 0;
+c.reajustes = { taxa: rjLido.taxa, fundo: rjLido.fundo };
 c.competenciaAtual = document.getElementById('cfg-competencia').value || c.competenciaAtual;
+c.valorTaxaPadrao = rjLido.taxa.filter(r=> r.desde <= c.competenciaAtual).pop() ? rjLido.taxa.filter(r=> r.desde <= c.competenciaAtual).pop().valor : rjLido.taxa[0].valor;
+c.valorFundoReservaPadrao = rjLido.fundo.filter(r=> r.desde <= c.competenciaAtual).pop() ? rjLido.fundo.filter(r=> r.desde <= c.competenciaAtual).pop().valor : rjLido.fundo[0].valor;
 c.saldosBase.condominio = parseFloat(document.getElementById('cfg-saldo-condo').value)||0;
 c.saldosBase.fundoReserva = parseFloat(document.getElementById('cfg-saldo-fundo').value)||0;
 c.saldosBase.rateioReforma = parseFloat(document.getElementById('cfg-saldo-rateio').value)||0;
